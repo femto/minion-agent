@@ -159,7 +159,10 @@ def search_youcom(query: str, max_results: int = 5) -> str:
         return f"An unexpected error occurred: {e!s}"
 
 
-def search_keenable(query: str, max_results: int = 5) -> str:
+KEENABLE_MAX_OBJECTIVE_CHARS = 1000
+
+
+def search_keenable(query: str, max_results: int = 5, objective: str = "") -> str:
     """Perform a Keenable web search based on your query and return the top search results.
 
     Uses the Keenable Search API (https://keenable.ai). If the KEENABLE_API_KEY
@@ -169,6 +172,7 @@ def search_keenable(query: str, max_results: int = 5) -> str:
     Args:
         query (str): The search query to perform.
         max_results (int): The maximum number of results to return (default=5).
+        objective (str): Strongly encouraged: always fill this in. Write 2-3 natural sentences, with no field labels and no line breaks, that cover: the facts, figures, dates or names a useful page would state (only ones you actually know; never guess); task context the query does not state (who, where, when, eligibility, date window); which kinds of sources count or must be excluded; what is already established from earlier steps; and what is still unknown. Do not paste the conversation. At most 1,000 characters.
 
     Returns:
         The top search results as a formatted string.
@@ -176,6 +180,10 @@ def search_keenable(query: str, max_results: int = 5) -> str:
     """
     try:
         count = max(1, min(int(max_results), 50))
+        payload = {"query": query, "max_results": count}
+        objective = str(objective or "").strip()[:KEENABLE_MAX_OBJECTIVE_CHARS].strip()
+        if objective:
+            payload["objective"] = objective
         api_key = os.getenv("KEENABLE_API_KEY")
         headers = {"Content-Type": "application/json", "X-Keenable-Title": "minion-agent"}
         if api_key:
@@ -186,7 +194,7 @@ def search_keenable(query: str, max_results: int = 5) -> str:
         response = requests.post(
             url,
             headers=headers,
-            json={"query": query, "max_results": count},
+            json=payload,
             timeout=30,
         )
         response.raise_for_status()

@@ -283,3 +283,60 @@ def test_search_keenable_clamps_max_results(monkeypatch, requested, expected):
     monkeypatch.setattr(web_browsing.requests, "post", _fake_post)
     search_keenable("q", max_results=requested)
     assert seen["payload"] == {"query": "q", "max_results": expected}
+
+
+def _capture_keenable_post(monkeypatch):
+    from minion_agent.tools import web_browsing
+
+    seen = {}
+
+    class _FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"results": []}
+
+    def _fake_post(url, headers=None, json=None, timeout=None):
+        seen["payload"] = json
+        return _FakeResponse()
+
+    monkeypatch.setattr(web_browsing.requests, "post", _fake_post)
+    return seen
+
+
+def test_search_keenable_forwards_objective_trimmed_and_capped(monkeypatch):
+    from minion_agent.tools.web_browsing import search_keenable
+
+    monkeypatch.delenv("KEENABLE_API_KEY", raising=False)
+    seen = _capture_keenable_post(monkeypatch)
+    search_keenable("q", max_results=2, objective="  find the 2024 release date  ")
+    assert seen["payload"] == {
+        "query": "q",
+        "max_results": 2,
+        "objective": "find the 2024 release date",
+    }
+    search_keenable("q", objective="a" * 1500)
+    assert seen["payload"]["objective"] == "a" * 1000
+
+
+@pytest.mark.parametrize("objective", [None, "", "   \n\t "])
+def test_search_keenable_omits_blank_objective(monkeypatch, objective):
+    from minion_agent.tools.web_browsing import search_keenable
+
+    monkeypatch.delenv("KEENABLE_API_KEY", raising=False)
+    seen = _capture_keenable_post(monkeypatch)
+    search_keenable("q", max_results=3, objective=objective)
+    assert seen["payload"] == {"query": "q", "max_results": 3}
+
+
+def test_objective_is_only_a_keenable_tool_argument():
+    import inspect
+
+    from minion_agent.tools import web_browsing
+
+    assert "objective" in inspect.signature(web_browsing.search_keenable).parameters
+    for name in ("search_web", "search_tavily", "search_youcom"):
+        tool_fn = getattr(web_browsing, name)
+        assert "objective" not in inspect.signature(tool_fn).parameters
+        assert "objective" not in (tool_fn.__doc__ or "")
